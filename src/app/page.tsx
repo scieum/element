@@ -1,65 +1,148 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useCallback, useEffect } from 'react';
+import { AppPhase, QuizAnswer, ElementRecommendation, SelectedElement } from '@/lib/types';
+import { Branch } from '@/lib/questions';
+import Landing from '@/components/Landing';
+import QuizContainer from '@/components/quiz/QuizContainer';
+import LoadingRecommend from '@/components/quiz/LoadingRecommend';
+import RecommendResult from '@/components/quiz/RecommendResult';
+import ChatContainer from '@/components/chat/ChatContainer';
+import Footer from '@/components/Footer';
+
+const SESSION_KEY = 'element-finder-state';
+
+interface SessionState {
+  phase: AppPhase;
+  selectedElement: SelectedElement | null;
+  recommendations: ElementRecommendation[] | null;
+}
+
+function loadSession(): SessionState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(state: SessionState) {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(state));
+  } catch {}
+}
+
+function clearSession() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {}
+}
 
 export default function Home() {
+  const [phase, setPhase] = useState<AppPhase>('landing');
+  const [selectedElement, setSelectedElement] = useState<SelectedElement | null>(null);
+  const [recommendations, setRecommendations] = useState<ElementRecommendation[] | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  // 세션 복구
+  useEffect(() => {
+    const saved = loadSession();
+    if (saved) {
+      if (saved.phase === 'quiz' || saved.phase === 'recommending') {
+        setPhase('landing');
+      } else {
+        setPhase(saved.phase);
+      }
+      setSelectedElement(saved.selectedElement);
+      setRecommendations(saved.recommendations);
+    }
+    setHydrated(true);
+  }, []);
+
+  // 상태 저장
+  useEffect(() => {
+    if (!hydrated) return;
+    if (phase === 'landing' && !selectedElement) {
+      clearSession();
+    } else {
+      saveSession({ phase, selectedElement, recommendations });
+    }
+  }, [phase, selectedElement, recommendations, hydrated]);
+
+  const handleStartQuiz = useCallback(() => {
+    setPhase('quiz');
+  }, []);
+
+  const handleQuizComplete = useCallback(async (answers: QuizAnswer[], branch: Branch) => {
+    setPhase('recommending');
+    try {
+      const res = await fetch('/api/recommend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers, branch }),
+      });
+      if (!res.ok) throw new Error('Failed to get recommendations');
+      const data = await res.json();
+      setRecommendations(data.recommendations);
+      setPhase('result');
+    } catch {
+      alert('추천을 받는 중 오류가 발생했습니다. 다시 시도해주세요.');
+      setPhase('quiz');
+    }
+  }, []);
+
+  const handleSelectElement = useCallback((element: SelectedElement) => {
+    setSelectedElement(element);
+    setPhase('chat');
+  }, []);
+
+  const handleHome = useCallback(() => {
+    setPhase('landing');
+  }, []);
+
+  const handleFullReset = useCallback(() => {
+    setPhase('landing');
+    setSelectedElement(null);
+    setRecommendations(null);
+    clearSession();
+  }, []);
+
+  if (!hydrated) return null;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="min-h-screen bg-white">
+      {phase === 'landing' && (
+        <Landing
+          onStart={handleStartQuiz}
+          previousElement={selectedElement}
+          onResume={() => setPhase('chat')}
+          onFullReset={selectedElement ? handleFullReset : undefined}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
+
+      {phase === 'quiz' && (
+        <QuizContainer onComplete={handleQuizComplete} onHome={handleHome} />
+      )}
+
+      {phase === 'recommending' && <LoadingRecommend />}
+
+      {phase === 'result' && recommendations && (
+        <RecommendResult
+          recommendations={recommendations}
+          onSelect={handleSelectElement}
+          onRetry={() => setPhase('quiz')}
+          onHome={handleHome}
+        />
+      )}
+
+      {phase === 'chat' && selectedElement && (
+        <ChatContainer element={selectedElement} onHome={handleHome} />
+      )}
+
+      {phase === 'landing' && <Footer />}
     </div>
   );
 }
