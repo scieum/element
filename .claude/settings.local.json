@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/keemhayun/Downloads/**)",
+      "Bash(unzip -l /Users/keemhayun/Downloads/social-issue-research-main.zip)",
+      "Read(//private/tmp/**)",
+      "Bash(rm -rf social-issue-research-main)",
+      "Bash(unzip -q /Users/keemhayun/Downloads/social-issue-research-main.zip)",
+      "Bash(npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --no-import-alias --use-npm --yes)"
+    ]
+  }
+}
